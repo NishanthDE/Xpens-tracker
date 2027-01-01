@@ -59,7 +59,7 @@ input,select{display:block;width:100%;margin-top:4px;padding:12px;border:1px sol
 .donut span{width:110px;height:110px;border-radius:50%;background:var(--card);display:grid;place-items:center;font-weight:800}
 .dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px}
 #login{max-width:420px;margin:auto;padding:18vh 20px}
-#login button{width:100%;padding:14px;border-radius:12px;background:var(--hero);color:#fff;font-weight:600}
+#login #submit{width:100%;padding:14px;border-radius:12px;background:var(--hero);color:#fff;font-weight:600}
 [hidden]{display:none!important}
 </style>
 </head>
@@ -70,7 +70,9 @@ input,select{display:block;width:100%;margin-top:4px;padding:12px;border:1px sol
   <form id="loginForm" hidden>
     <label>Email<input id="email" type="email" autocomplete="username" required></label>
     <label>Password<input id="password" type="password" autocomplete="current-password" required></label>
-    <button>Sign in</button>
+    <label id="confirmRow" hidden>Confirm password<input id="confirm" type="password" autocomplete="new-password"></label>
+    <button id="submit">Sign in</button>
+    <p><button type="button" id="toggle" class="link2">New here? Create an account</button></p>
   </form>
 </section>
 <main hidden>
@@ -234,19 +236,6 @@ function show(inApp, message = '') {
   $('msg').textContent = message;
 }
 
-async function offerImport() {
-  if (localStorage.getItem(KEY+'-imported')) return;
-  let old;
-  try { old = JSON.parse(localStorage.getItem(KEY)); } catch { return; }
-  if (!old || !isValid(old) || !(old.expenses.length || old.cats.length)) return;
-  if (confirm(`Upload the ${old.expenses.length} expenses saved on this phone to your account?`)) {
-    merge(old);
-    await save();
-    if (JSON.stringify([...rows().expenses]) !== JSON.stringify([...synced.expenses])) return;
-  }
-  localStorage.setItem(KEY+'-imported', '1');
-}
-
 async function enter(session) {
   const next = session?.user || null;
   if (next && user?.id === next.id) return;
@@ -258,7 +247,7 @@ async function enter(session) {
     return show(false);
   }
   $('msg').textContent = 'Loading your expenses…';
-  try { await pull(); show(true); await offerImport(); }
+  try { await pull(); show(true); }
   catch (err) { user = null; show(false, 'Could not load your data: ' + err.message); }
 }
 
@@ -482,12 +471,33 @@ $('file').onchange = async () => {
   } catch { alert('This file is not a valid expense backup.'); }
   $('file').value = '';
 };
+let signingUp = false;
+function setMode(up) {
+  signingUp = up;
+  $('confirmRow').hidden = !up;
+  $('confirm').required = up;
+  $('confirm').value = '';
+  $('password').minLength = up ? 8 : 0;
+  $('password').autocomplete = up ? 'new-password' : 'current-password';
+  $('submit').textContent = up ? 'Create account' : 'Sign in';
+  $('toggle').textContent = up ? 'Have an account? Sign in' : 'New here? Create an account';
+  $('msg').textContent = '';
+}
+$('toggle').onclick = () => setMode(!signingUp);
 $('loginForm').onsubmit = async ev => {
   ev.preventDefault();
-  $('msg').textContent = 'Signing in…';
-  const {data:res, error} = await db.auth.signInWithPassword({email:$('email').value.trim(), password:$('password').value});
+  const email = $('email').value.trim(), password = $('password').value;
+  if (signingUp && password !== $('confirm').value) { $('msg').textContent = 'The passwords do not match.'; return; }
+  $('submit').disabled = true;
+  $('msg').textContent = signingUp ? 'Creating your account…' : 'Signing in…';
+  const {data:res, error} = signingUp
+    ? await db.auth.signUp({email, password, options:{emailRedirectTo: location.origin + location.pathname}})
+    : await db.auth.signInWithPassword({email, password});
+  $('submit').disabled = false;
   if (error) { $('msg').textContent = error.message; return; }
-  $('password').value = '';
+  $('password').value = $('confirm').value = '';
+  if (!res.session) { setMode(false); $('msg').textContent = 'Check your email to confirm your account, then sign in.'; return; }
+  setMode(false);
   enter(res.session);
 };
 $('signout').onclick = async () => { await queue; await db.auth.signOut({scope:'local'}); enter(null); };
