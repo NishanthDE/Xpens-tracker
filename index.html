@@ -80,6 +80,11 @@ details>:not(summary){margin-left:14px}
 .titlebar{display:flex;justify-content:space-between;align-items:center;gap:12px}
 .titlebar h2{min-width:0;overflow-wrap:anywhere}
 #back{flex:none;margin-left:auto;margin-top:14px;padding:8px 14px;border:1px solid var(--line);border-radius:12px;background:var(--card)}
+#avatars{display:grid;grid-template-columns:repeat(5,1fr);gap:8px;margin-bottom:16px}
+#avatars input{position:absolute;opacity:0}
+#avatars span{display:block;text-align:center;font-size:30px;border:2px solid var(--line);border-radius:50%;padding:4px 0}
+#avatars input:checked+span{border-color:var(--accent);background:var(--bg)}
+#avatars input:focus-visible+span{outline:3px solid var(--accent)}
 #login{max-width:420px;margin:auto;padding:18vh 20px}
 #login #submit{width:100%;padding:14px;border-radius:12px;background:var(--hero);color:#fff;font-weight:600}
 [hidden]{display:none!important}
@@ -100,10 +105,11 @@ details>:not(summary){margin-left:14px}
 <main hidden>
 <header>
   <div class="top">
-    <strong>Xpens tracker</strong>
+    <strong id="hello">Xpens tracker</strong>
     <button id="profile" aria-label="Account menu" aria-haspopup="true" aria-expanded="false">👤</button>
 <div class="tools" id="menu" hidden>
   <p id="who"></p>
+  <button id="editProfile">My profile</button>
   <button id="manage">Manage categories</button>
   <button id="csv">Export CSV</button>
   <button id="backup">Back up data</button>
@@ -159,6 +165,11 @@ details>:not(summary){margin-left:14px}
 </form>
 </dialog>
 
+<dialog id="meDialog"><form id="meForm">
+  <label>Your name<input id="myName" maxlength="30"></label>
+  <div id="avatars"></div>
+  <div class="actions"><button type="button" id="meClose">Cancel</button><button class="save">Save</button></div>
+</form></dialog>
 <dialog id="catDialog">
 <h2>Categories</h2>
 <div id="mine"></div>
@@ -183,7 +194,8 @@ const today = () => { const d = new Date(); return `${d.getFullYear()}-${pad(d.g
 const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const valid = e => e && typeof e.id === 'string' && e.amount > 0 && Number.isFinite(e.amount) && typeof e.category === 'string' && typeof e.sub === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(e.date) && typeof e.note === 'string';
 
-let data = {expenses:[], budget:0, cats:[]}, editing = null;
+const blank = () => ({expenses:[], cats:[], budgets:{}, profile:{name:'', avatar:'👤'}});
+let data = blank(), editing = null;
 function migrate(d) {
   d.cats ||= [];
   d.expenses.forEach(e => {
@@ -204,12 +216,12 @@ const isValid = d => {
 function merge(d) {
   const byId = new Map(data.expenses.concat(d.expenses).map(e => [e.id, e]));
   const byCat = new Map(data.cats.concat(d.cats).map(c => [c.parent+'\n'+c.name, c]));
-  data = {expenses:[...byId.values()], cats:[...byCat.values()], budget: data.budget || Number(d.budget) || 0};
+  data = {...data, expenses:[...byId.values()], cats:[...byCat.values()], budgets:{...Object.fromEntries(Object.entries(d.budgets || {}).filter(([m,v]) => /^\d{4}-\d{2}$/.test(m) && v > 0)), ...data.budgets}};
   data.expenses.forEach(e => { if (!tops().includes(e.category)) data.cats.push({name:e.category, parent:''}); });
 }
 
 let db, user = null, synced, queue = Promise.resolve();
-const empty = () => ({categories:new Map(), expenses:new Map(), settings:new Map()});
+const empty = () => ({categories:new Map(), expenses:new Map(), budgets:new Map(), profiles:new Map()});
 synced = empty();
 const ok = r => { if (r.error) throw r.error; return r.data; };
 
@@ -218,10 +230,12 @@ function rows() {
   return {
     categories: new Map(data.cats.map(c => [c.parent+'\n'+c.name, {user_id:u, name:c.name, parent:c.parent}])),
     expenses: new Map(data.expenses.map(e => [e.id, {user_id:u, id:e.id, amount:e.amount, category:e.category, sub:e.sub, date:e.date, note:e.note}])),
-    settings: new Map([['budget', {user_id:u, budget:data.budget}]])
+    budgets: new Map(Object.entries(data.budgets).map(([month,amount]) => [month, {user_id:u, month, amount}])),
+    profiles: new Map([['me', {user_id:u, ...data.profile}]])
   };
 }
 
+const KEYS = {expenses:['id'], categories:['parent','name'], budgets:['month'], profiles:[]};
 async function push() {
   if (!user) return;
   const now = rows();
@@ -230,7 +244,7 @@ async function push() {
     for (let i = 0; i < changed.length; i += 500) ok(await db.from(table).upsert(changed.slice(i,i+500)));
     for (const [k,r] of synced[table]) {
       if (now[table].has(k)) continue;
-      ok(await db.from(table).delete().match(table === 'expenses' ? {user_id:r.user_id, id:r.id} : {user_id:r.user_id, parent:r.parent, name:r.name}));
+      ok(await db.from(table).delete().match(Object.fromEntries(['user_id', ...KEYS[table]].map(c => [c, r[c]]))));
     }
     synced[table] = now[table];
   }
@@ -249,11 +263,12 @@ async function readAll(table, order) {
 
 async function pull() {
   if (!user) return;
-  const [ex, cats, set] = await Promise.all([readAll('expenses',['id']), readAll('categories',['parent','name']), readAll('settings',['user_id'])]);
+  const [ex, cats, budgets, me] = await Promise.all([readAll('expenses',['id']), readAll('categories',['parent','name']), readAll('budgets',['month']), readAll('profiles',['user_id'])]);
   data = {
     expenses: ex.map(e => ({id:e.id, amount:Number(e.amount), category:e.category, sub:e.sub, date:e.date, note:e.note})),
     cats: cats.map(c => ({name:c.name, parent:c.parent})),
-    budget: Number(set[0]?.budget || 0)
+    budgets: Object.fromEntries(budgets.map(b => [b.month, Number(b.amount)])),
+    profile: {name: me[0]?.name || '', avatar: me[0]?.avatar || '👤'}
   };
   synced = rows();
   if (data.cats.some(c => c.parent === '_meta')) return render();
@@ -288,7 +303,7 @@ async function enter(session) {
   clearFilters();
   $('who').textContent = user?.email || '';
   toggleMenu(false);
-  data = {expenses:[], budget:0, cats:[]};
+  data = blank();
   synced = empty();
   if (!user) {
     document.querySelectorAll('dialog').forEach(d => d.close());
@@ -374,7 +389,9 @@ function render() {
   $('monthName').textContent = title;
   $('total').hidden = $('budgetText').hidden = search;
   $('total').textContent = money(total);
-  const b = data.budget, monthly = home || (reports && period === 'month');
+  $('profile').textContent = data.profile.avatar;
+  $('hello').textContent = data.profile.name ? `Hi, ${data.profile.name}` : 'Xpens tracker';
+  const b = data.budgets[iso(home ? homeMonth : anchor).slice(0,7)] || 0, monthly = home || (reports && period === 'month');
   $('budgetBar').hidden = !b || !monthly;
   $('budgetBar').firstElementChild.style.width = Math.min(100, b ? total/b*100 : 0) + '%';
   $('budgetText').textContent = results ? `spent · ${title}` : !b || !monthly ? 'spent in this period' : total > b ? `${money(total-b)} over your ${money(b)} budget` : `${money(b-total)} left of ${money(b)}`;
@@ -602,11 +619,25 @@ $('delete').onclick = () => {
   save();
 };
 $('setBudget').onclick = () => {
-  const v = prompt('Monthly budget in ₹ (0 to remove)', data.budget || '');
+  const key = iso(homeMonth).slice(0,7);
+  const v = prompt(`Budget in ₹ for ${fmt(homeMonth,{month:'long',year:'numeric'})} (0 to remove)`, data.budgets[key] || '');
   if (v === null) return;
   const n = Number(v.replace(/,/g,''));
   if (!Number.isFinite(n) || n < 0) return alert('Enter a number, for example 25000.');
-  data.budget = n;
+  if (n) data.budgets[key] = n; else delete data.budgets[key];
+  save();
+};
+const AVATARS = ['👨','👨‍💼','👨‍🎓','👨‍🍳','👴','👩','👩‍💼','👩‍🎓','👩‍🍳','👵'];
+$('editProfile').onclick = () => {
+  $('myName').value = data.profile.name;
+  $('avatars').innerHTML = AVATARS.map(a => `<label><input type="radio" name="avatar" value="${a}" ${a === data.profile.avatar ? 'checked' : ''}><span>${a}</span></label>`).join('');
+  $('meDialog').showModal();
+};
+$('meClose').onclick = () => $('meDialog').close();
+$('meForm').onsubmit = ev => {
+  ev.preventDefault();
+  data.profile = {name:$('myName').value.trim(), avatar:document.querySelector('[name=avatar]:checked')?.value || '👤'};
+  $('meDialog').close();
   save();
 };
 $('csv').onclick = () => {
