@@ -95,10 +95,11 @@ details>:not(summary){margin-left:14px}
   <h1>Xpens tracker</h1>
   <p id="msg" role="status">Loading…</p>
   <form id="loginForm" hidden>
-    <label>Email<input id="email" type="email" autocomplete="username" required></label>
+    <label><span id="idLabel">Email or username</span><input id="email" autocomplete="username" autocapitalize="none" required></label>
     <label>Password<input id="password" type="password" autocomplete="current-password" required></label>
     <label id="confirmRow" hidden>Confirm password<input id="confirm" type="password" autocomplete="new-password"></label>
     <button id="submit">Sign in</button>
+    <p><button type="button" id="forgot" class="link2">Forgot password?</button></p>
     <p><button type="button" id="toggle" class="link2">New here? Create an account</button></p>
   </form>
 </section>
@@ -166,9 +167,15 @@ details>:not(summary){margin-left:14px}
 </dialog>
 
 <dialog id="meDialog"><form id="meForm">
-  <label>Your name<input id="myName" maxlength="30"></label>
+  <h2 id="meTitle">My profile</h2><p id="meMsg" role="status"></p>
+  <label>Username<input id="myName" required pattern="[A-Za-z0-9_.]{3,20}" title="3 to 20 letters, numbers, dots or underscores" autocapitalize="none"></label>
   <div id="avatars"></div>
   <div class="actions"><button type="button" id="meClose">Cancel</button><button class="save">Save</button></div>
+</form></dialog>
+<dialog id="pwDialog"><form id="pwForm">
+  <h2>Set a new password</h2><p id="pwMsg" role="status"></p>
+  <label>New password<input id="newPw" type="password" minlength="8" autocomplete="new-password" required></label>
+  <div class="actions"><button class="save">Save password</button></div>
 </form></dialog>
 <dialog id="catDialog">
 <h2>Categories</h2>
@@ -310,7 +317,7 @@ async function enter(session) {
     return show(false);
   }
   $('msg').textContent = 'Loading your expenses…';
-  try { await pull(); show(true); }
+  try { await pull(); show(true); if (!goodName(data.profile.name)) openProfile(true); }
   catch (err) { user = null; show(false, 'Could not load your data: ' + err.message); }
 }
 
@@ -628,17 +635,43 @@ $('setBudget').onclick = () => {
   save();
 };
 const AVATARS = ['👨','👨‍💼','👨‍🎓','👨‍🍳','👴','👩','👩‍💼','👩‍🎓','👩‍🍳','👵'];
-$('editProfile').onclick = () => {
+const goodName = n => /^[A-Za-z0-9_.]{3,20}$/.test(n);
+let firstTime = false;
+function openProfile(first) {
+  firstTime = first;
+  $('meTitle').textContent = first ? 'Choose your username and avatar' : 'My profile';
+  $('meMsg').textContent = '';
+  $('meClose').hidden = first;
   $('myName').value = data.profile.name;
-  $('avatars').innerHTML = AVATARS.map(a => `<label><input type="radio" name="avatar" value="${a}" ${a === data.profile.avatar ? 'checked' : ''}><span>${a}</span></label>`).join('');
+  $('avatars').innerHTML = AVATARS.map(a => `<label><input type="radio" name="avatar" value="${a}" required ${a === data.profile.avatar ? 'checked' : ''}><span>${a}</span></label>`).join('');
   $('meDialog').showModal();
-};
+}
+$('editProfile').onclick = () => openProfile(false);
 $('meClose').onclick = () => $('meDialog').close();
-$('meForm').onsubmit = ev => {
+$('meDialog').oncancel = ev => { if (firstTime) ev.preventDefault(); };
+$('meForm').onsubmit = async ev => {
   ev.preventDefault();
-  data.profile = {name:$('myName').value.trim(), avatar:document.querySelector('[name=avatar]:checked')?.value || '👤'};
+  const profile = {name:$('myName').value.trim(), avatar:document.querySelector('[name=avatar]:checked').value};
+  const {error} = await db.from('profiles').upsert({user_id:user.id, ...profile});
+  if (error) { $('meMsg').textContent = error.code === '23505' ? 'That username is taken.' : error.message; return; }
+  data.profile = profile;
+  synced.profiles = rows().profiles;
   $('meDialog').close();
-  save();
+  render();
+};
+$('forgot').onclick = async () => {
+  const email = $('email').value.trim();
+  if (!email.includes('@')) { $('msg').textContent = 'Type your email address above, then tap Forgot password.'; return; }
+  const {error} = await db.auth.resetPasswordForEmail(email, {redirectTo: location.origin + location.pathname});
+  $('msg').textContent = error ? error.message : 'If that email has an account, a reset link is on its way.';
+};
+$('pwForm').onsubmit = async ev => {
+  ev.preventDefault();
+  const {error} = await db.auth.updateUser({password:$('newPw').value});
+  if (error) { $('pwMsg').textContent = error.message; return; }
+  $('pwForm').reset();
+  $('pwDialog').close();
+  alert('Your password has been changed.');
 };
 $('csv').onclick = () => {
   const cell = v => { v = String(v); if (/^[=+\-@]/.test(v)) v = "'" + v; return `"${v.replace(/"/g,'""')}"`; };
@@ -661,6 +694,9 @@ let signingUp = false;
 function setMode(up) {
   signingUp = up;
   $('confirmRow').hidden = !up;
+  $('forgot').hidden = up;
+  $('idLabel').textContent = up ? 'Email' : 'Email or username';
+  $('email').type = up ? 'email' : 'text';
   $('confirm').required = up;
   $('confirm').value = '';
   $('password').minLength = up ? 8 : 0;
@@ -672,10 +708,19 @@ function setMode(up) {
 $('toggle').onclick = () => setMode(!signingUp);
 $('loginForm').onsubmit = async ev => {
   ev.preventDefault();
-  const email = $('email').value.trim(), password = $('password').value;
+  let email = $('email').value.trim(); const password = $('password').value;
   if (signingUp && password !== $('confirm').value) { $('msg').textContent = 'The passwords do not match.'; return; }
   $('submit').disabled = true;
   $('msg').textContent = signingUp ? 'Creating your account…' : 'Signing in…';
+  if (!signingUp && !email.includes('@')) {
+    const found = await db.rpc('login_email', {uname:email, pass:password});
+    if (found.error || !found.data) {
+      $('submit').disabled = false;
+      $('msg').textContent = found.error ? found.error.message : 'Wrong username or password. After 5 wrong tries, wait 15 minutes or use your email.';
+      return;
+    }
+    email = found.data;
+  }
   const {data:res, error} = signingUp
     ? await db.auth.signUp({email, password, options:{emailRedirectTo: location.origin + location.pathname}})
     : await db.auth.signInWithPassword({email, password});
@@ -724,9 +769,11 @@ document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'visible' && user && !document.querySelector('dialog[open]'))
     queue = queue.then(pull).catch(() => {});
 });
+const linkError = new URLSearchParams(location.hash.slice(1)).get('error_description');
 if (window.supabase) {
   db = window.supabase.createClient('https://flyecpehkhhnprfkpwxf.supabase.co', 'sb_publishable_EYsVGWRwXOrVTumAT2Vwvw_CoDokN2E');
-  db.auth.getSession().then(({data:res}) => res.session ? enter(res.session) : show(false));
+  db.auth.onAuthStateChange(event => { if (event === 'PASSWORD_RECOVERY') setTimeout(() => $('pwDialog').showModal()); });
+  db.auth.getSession().then(({data:res}) => res.session ? enter(res.session) : show(false, linkError || ''));
 } else $('msg').textContent = 'Could not load. Check your internet and reopen the app.';
 </script>
 </body>
