@@ -111,6 +111,7 @@ details>:not(summary){margin-left:14px}
 <div class="tools" id="menu" hidden>
   <p id="who"></p>
   <button id="editProfile">My profile</button>
+  <button id="newCode">New recovery code</button>
   <button id="manage">Manage categories</button>
   <button id="csv">Export CSV</button>
   <button id="backup">Back up data</button>
@@ -173,9 +174,11 @@ details>:not(summary){margin-left:14px}
   <div class="actions"><button type="button" id="meClose">Cancel</button><button class="save">Save</button></div>
 </form></dialog>
 <dialog id="pwDialog"><form id="pwForm">
-  <h2>Set a new password</h2><p id="pwMsg" role="status"></p>
-  <label>New password<input id="newPw" type="password" minlength="8" autocomplete="new-password" required></label>
-  <div class="actions"><button class="save">Save password</button></div>
+  <h2>Reset password</h2><p id="pwMsg" role="status"></p>
+  <label>Email or username<input id="pwWho" autocapitalize="none" required></label>
+  <label>Recovery code<input id="pwCode" autocapitalize="none" autocomplete="off" required></label>
+  <label>New password<input id="newPw" type="password" minlength="8" maxlength="72" autocomplete="new-password" required></label>
+  <div class="actions"><button type="button" id="pwClose">Cancel</button><button class="save">Change password</button></div>
 </form></dialog>
 <dialog id="catDialog">
 <h2>Categories</h2>
@@ -658,20 +661,27 @@ $('meForm').onsubmit = async ev => {
   synced.profiles = rows().profiles;
   $('meDialog').close();
   render();
+  if (firstTime) showCode();
 };
-$('forgot').onclick = async () => {
-  const email = $('email').value.trim();
-  if (!email.includes('@')) { $('msg').textContent = 'Type your email address above, then tap Forgot password.'; return; }
-  const {error} = await db.auth.resetPasswordForEmail(email, {redirectTo: location.origin + location.pathname});
-  $('msg').textContent = error ? error.message : 'If that email has an account, a reset link is on its way.';
+async function showCode() {
+  const {data:code, error} = await db.rpc('set_recovery_code');
+  if (error) return alert('Could not create a recovery code: ' + error.message);
+  prompt('Your recovery code. Copy it and keep it somewhere safe. It is shown only once and is needed if you forget your password.', code);
+}
+$('newCode').onclick = () => { if (confirm('Create a new recovery code? Any old code will stop working.')) showCode(); };
+$('forgot').onclick = () => {
+  $('pwForm').reset();
+  $('pwMsg').textContent = '';
+  $('pwWho').value = $('email').value.trim();
+  $('pwDialog').showModal();
 };
+$('pwClose').onclick = () => $('pwDialog').close();
 $('pwForm').onsubmit = async ev => {
   ev.preventDefault();
-  const {error} = await db.auth.updateUser({password:$('newPw').value});
-  if (error) { $('pwMsg').textContent = error.message; return; }
-  $('pwForm').reset();
+  const {data:done, error} = await db.rpc('reset_password', {ident:$('pwWho').value.trim(), code:$('pwCode').value.trim(), new_pass:$('newPw').value});
+  if (error || !done) { $('pwMsg').textContent = error ? error.message : 'Those details do not match.'; return; }
   $('pwDialog').close();
-  alert('Your password has been changed.');
+  $('msg').textContent = 'Password changed. Sign in, then create a new recovery code from the menu.';
 };
 $('csv').onclick = () => {
   const cell = v => { v = String(v); if (/^[=+\-@]/.test(v)) v = "'" + v; return `"${v.replace(/"/g,'""')}"`; };
@@ -769,11 +779,9 @@ document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'visible' && user && !document.querySelector('dialog[open]'))
     queue = queue.then(pull).catch(() => {});
 });
-const linkError = new URLSearchParams(location.hash.slice(1)).get('error_description');
 if (window.supabase) {
   db = window.supabase.createClient('https://flyecpehkhhnprfkpwxf.supabase.co', 'sb_publishable_EYsVGWRwXOrVTumAT2Vwvw_CoDokN2E');
-  db.auth.onAuthStateChange(event => { if (event === 'PASSWORD_RECOVERY') setTimeout(() => $('pwDialog').showModal()); });
-  db.auth.getSession().then(({data:res}) => res.session ? enter(res.session) : show(false, linkError || ''));
+  db.auth.getSession().then(({data:res}) => res.session ? enter(res.session) : show(false));
 } else $('msg').textContent = 'Could not load. Check your internet and reopen the app.';
 </script>
 </body>
