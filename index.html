@@ -77,6 +77,9 @@ main{padding-bottom:calc(170px + env(safe-area-inset-bottom))!important}
 details>summary,.none{display:flex;justify-content:space-between;gap:8px;padding:14px 0;border-bottom:1px solid var(--line);cursor:pointer}
 details>:not(summary){margin-left:14px}
 .none{color:var(--muted);cursor:default}
+.titlebar{display:flex;justify-content:space-between;align-items:center;gap:12px}
+.titlebar h2{min-width:0;overflow-wrap:anywhere}
+#back{flex:none;margin-left:auto;margin-top:14px;padding:8px 14px;border:1px solid var(--line);border-radius:12px;background:var(--card)}
 #login{max-width:420px;margin:auto;padding:18vh 20px}
 #login #submit{width:100%;padding:14px;border-radius:12px;background:var(--hero);color:#fff;font-weight:600}
 [hidden]{display:none!important}
@@ -119,8 +122,7 @@ details>:not(summary){margin-left:14px}
   <div id="budgetText"></div>
   <button class="link" id="setBudget">Set monthly budget</button>
 </header>
-<h2 id="pageTitle" hidden></h2>
-<button type="button" class="link2" id="back" hidden>‹ Back to search</button>
+<div class="titlebar"><h2 id="pageTitle" hidden></h2><button type="button" id="back" hidden>‹ Back</button></div>
 <div id="dash" hidden></div>
 <form class="box" id="filters" hidden>
   <label>Category<select id="fCat"></select></label>
