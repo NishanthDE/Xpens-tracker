@@ -35,7 +35,7 @@ h2{font-size:18px;margin:24px 4px 10px}
 .empty{color:var(--muted);padding:20px 0;text-align:center}
 .top{display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;position:relative}
 #find{margin-left:auto;margin-right:8px}
-#find,#profile{width:44px;height:44px;border-radius:50%;background:#ffffff22;font-size:20px}
+#profile{width:44px;height:44px;border-radius:50%;background:#ffffff22;font-size:20px}
 .tools{position:absolute;right:0;top:52px;z-index:5;width:min(260px,100%);background:var(--card);color:var(--text);border:1px solid var(--line);border-radius:16px;padding:6px;box-shadow:0 12px 32px #0005}
 .tools button{display:block;width:100%;text-align:left;padding:12px;border-radius:10px}
 .tools button:hover{background:var(--bg)}
@@ -66,6 +66,11 @@ input,select{display:block;width:100%;margin-top:4px;padding:12px;border:1px sol
 #filters,#range{padding-top:12px;padding-bottom:14px;margin-top:12px}
 #mine button{padding:8px;text-decoration:underline;font-size:14px}
 #mine .remove{color:var(--danger)}
+nav{position:fixed;bottom:0;left:0;right:0;display:flex;background:var(--card);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom)}
+nav a{flex:1;text-align:center;padding:8px;color:var(--muted);text-decoration:none;font-size:13px}
+nav a.on{color:var(--text);font-weight:800}
+main{padding-bottom:calc(170px + env(safe-area-inset-bottom))!important}
+#add{bottom:calc(74px + env(safe-area-inset-bottom))!important}
 #login{max-width:420px;margin:auto;padding:18vh 20px}
 #login #submit{width:100%;padding:14px;border-radius:12px;background:var(--hero);color:#fff;font-weight:600}
 [hidden]{display:none!important}
@@ -87,7 +92,6 @@ input,select{display:block;width:100%;margin-top:4px;padding:12px;border:1px sol
 <header>
   <div class="top">
     <strong>Xpens tracker</strong>
-    <button id="find" aria-label="Search and filter" aria-expanded="false">🔍</button>
     <button id="profile" aria-label="Account menu" aria-haspopup="true" aria-expanded="false">👤</button>
 <div class="tools" id="menu" hidden>
   <p id="who"></p>
@@ -109,10 +113,15 @@ input,select{display:block;width:100%;margin-top:4px;padding:12px;border:1px sol
   <div id="budgetText"></div>
   <button class="link" id="setBudget">Set monthly budget</button>
 </header>
+<h2 id="pageTitle" hidden></h2>
+<button type="button" class="link2" id="back" hidden>‹ Back to search</button>
+<button type="button" class="link2" id="viewMonth">View this month’s expenses ›</button>
 <form class="box" id="filters" hidden>
   <label>Category<select id="fCat"></select></label>
   <label>Subcategory<select id="fSub"></select></label>
   <label>Note contains<input type="search" id="fText"></label>
+  <label>From date (optional)<input type="date" id="sFrom"></label>
+  <label>To date (optional)<input type="date" id="sTo"></label>
   <div class="actions"><button type="button" id="clear">Clear</button><button class="save">Enter</button></div>
 </form>
 <div class="seg" id="seg"></div>
@@ -127,6 +136,7 @@ input,select{display:block;width:100%;margin-top:4px;padding:12px;border:1px sol
 <h2 id="listTitle">Expenses</h2>
 <div class="box" id="list"></div>
 </main>
+<nav id="nav" hidden><a href="#home">🏠<br>Home</a><a href="#reports">📊<br>Reports</a><a href="#search">🔍<br>Search</a></nav>
 <button id="add" hidden>Add expense</button>
 
 <dialog id="dialog">
@@ -262,6 +272,8 @@ function show(inApp, message = '') {
   $('loginForm').hidden = inApp;
   document.querySelector('main').hidden = !inApp;
   $('add').hidden = !inApp;
+  $('nav').hidden = !inApp;
+  if (inApp) render();
   $('msg').textContent = message;
 }
 
@@ -299,9 +311,9 @@ const icon = n => Object.hasOwn(CATS,n) ? CATS[n] : '🏷️';
 const subsOf = p => data.cats.filter(c => c.parent === p).map(c => c.name);
 const COLORS = ['#4c63d2','#f2a900','#1f8a5b','#d1495b','#8e5bd9','#1aa3b8','#e8763a','#7a8a3a','#b0568c','#6b7394'];
 const tops = () => data.cats.filter(c => !c.parent && c.name !== 'Other').map(c => c.name).concat('Other');
-const f = {cat:'', sub:'', text:'', from:'', to:''};
+const f = {cat:'', sub:'', text:'', from:'', to:'', sfrom:'', sto:''};
 const shown = e => (!f.cat || e.category === f.cat) && (!f.sub || e.sub === f.sub) && `${e.note} ${e.sub}`.toLowerCase().includes(f.text.toLowerCase());
-const inRange = d => { const a = iso(d), b = iso(move(d,1)); return data.expenses.filter(e => e.date >= a && e.date < b && shown(e)); };
+const inRange = d => { const a = iso(d), b = iso(move(d,1)); return data.expenses.filter(e => e.date >= a && e.date < b); };
 const day = s => fmt(parse(s),{day:'numeric',month:'short',year:'numeric'});
 function filterOptions() {
   const cat = tops().includes($('fCat').value) ? $('fCat').value : '';
@@ -328,34 +340,67 @@ function label(d, brief) {
   return `${fmt(d,{month:'short'})} – ${fmt(new Date(y,m+STEP[period]-1),{month:'short'})} ${y}`;
 }
 
+let homeMonth = new Date(new Date().getFullYear(), new Date().getMonth(), 1);
+const pageNow = () => ['reports','search','results','period'].includes(location.hash.slice(1)) ? location.hash.slice(1) : 'home';
+
 function render() {
   filterOptions();
   if (f.cat && !tops().includes(f.cat)) f.cat = f.sub = '';
   if (f.sub && !subsOf(f.cat).includes(f.sub)) f.sub = '';
-  const custom = period === 'custom', {from, to} = f;
-  const items = (custom ? data.expenses.filter(e => e.date >= from && e.date <= to && shown(e)) : inRange(anchor)).sort((a,b) => b.date.localeCompare(a.date));
-  const title = custom ? (from && to ? `${day(from)} – ${day(to)}` : 'Choose dates') : label(anchor);
-  const picked = [f.cat, f.sub, f.text && `“${f.text}”`].filter(Boolean).join(' › ');
-  $('range').hidden = !custom;
-  $('chart').hidden = $('prev').hidden = $('next').hidden = custom;
+  const page = pageNow(), home = page === 'home', reports = page === 'reports', search = page === 'search', results = page === 'results', detail = page === 'period', timed = reports || detail;
+  const custom = timed && period === 'custom';
+  let items = [], title = '';
+  if (home) {
+    const m = iso(homeMonth).slice(0,7);
+    items = data.expenses.filter(e => e.date.startsWith(m));
+    title = fmt(homeMonth,{month:'long',year:'numeric'});
+  } else if (custom) {
+    items = data.expenses.filter(e => e.date >= f.from && e.date <= f.to);
+    title = f.from && f.to ? `${day(f.from)} – ${day(f.to)}` : 'Choose dates';
+  } else if (detail || reports) {
+    items = inRange(anchor);
+    title = label(anchor);
+  } else if (results) {
+    items = data.expenses.filter(e => shown(e) && (!f.sfrom || e.date >= f.sfrom) && (!f.sto || e.date <= f.sto));
+    title = f.sfrom || f.sto ? `${f.sfrom ? day(f.sfrom) : 'Start'} – ${f.sto ? day(f.sto) : 'Latest'}` : 'All dates';
+  }
+  items = [...items].sort((a,b) => b.date.localeCompare(a.date));
   const total = sum(items);
-  $('monthName').textContent = title;
-  $('total').textContent = money(total);
+  const picked = [f.cat, f.sub, f.text && `“${f.text}”`].filter(Boolean).join(' › ') || 'All expenses';
 
-  const b = data.budget, monthly = period === 'month';
-  $('budgetBar').hidden = !b || !monthly || !!picked;
+  document.querySelector('.month').hidden = !(home || reports);
+  $('prev').hidden = $('next').hidden = custom;
+  $('monthName').textContent = title;
+  $('total').hidden = $('budgetText').hidden = search;
+  $('total').textContent = money(total);
+  const b = data.budget, monthly = home || (timed && period === 'month');
+  $('budgetBar').hidden = !b || !monthly;
   $('budgetBar').firstElementChild.style.width = Math.min(100, b ? total/b*100 : 0) + '%';
-  $('budgetText').textContent = picked ? `spent on ${picked}` : !b || !monthly ? 'spent in this period' : total > b ? `${money(total-b)} over your ${money(b)} budget` : `${money(b-total)} left of ${money(b)}`;
-  $('setBudget').hidden = !monthly;
+  $('budgetText').textContent = results ? `spent · ${title}` : !b || !monthly ? 'spent in this period' : total > b ? `${money(total-b)} over your ${money(b)} budget` : `${money(b-total)} left of ${money(b)}`;
+  $('setBudget').hidden = !home;
   $('setBudget').textContent = b ? 'Change budget' : 'Set monthly budget';
 
+  $('pageTitle').hidden = !(search || results || detail);
+  $('pageTitle').textContent = search ? 'Search expenses' : detail ? title : picked;
+  $('back').hidden = !(results || detail);
+  $('back').textContent = detail ? '‹ Back' : '‹ Back to search';
+  $('viewMonth').hidden = !home;
+  $('filters').hidden = !search;
+  $('seg').hidden = !reports;
+  $('range').hidden = !custom;
+  $('chart').hidden = !reports || custom;
+  $('breakdown').hidden = $('cats').hidden = !(reports || results || detail);
+  $('listTitle').hidden = $('list').hidden = !(results || detail);
+  $('add').hidden = !(home || reports);
+  document.querySelectorAll('nav a').forEach(a => a.classList.toggle('on', a.hash === '#' + (results ? 'search' : detail ? 'reports' : page)));
+
   $('seg').innerHTML = Object.entries(NAMES).map(([k,v]) => `<button data-p="${k}" class="${k === period ? 'on' : ''}" aria-pressed="${k === period}">${v}</button>`).join('');
-  const bars = custom ? [] : [-5,-4,-3,-2,-1,0].map(n => { const d = move(anchor,n); return {d, v:sum(inRange(d))}; });
+  const bars = !reports || custom ? [] : [-5,-4,-3,-2,-1,0].map(n => { const d = move(anchor,n); return {d, v:sum(inRange(d))}; });
   const max = Math.max(...bars.map(x => x.v), 1);
   $('chart').innerHTML = bars.map(x => `<button data-d="${iso(x.d)}" class="${+x.d === +anchor ? 'on' : ''}" aria-label="${label(x.d)}: ${money(x.v)}">${short(x.v)}<div class="col"><i style="height:${x.v/max*100}%"></i></div>${label(x.d,true)}</button>`).join('');
 
-  $('breakdown').textContent = `Where it went · ${title}`;
-  $('listTitle').textContent = `Expenses · ${title}`;
+  $('breakdown').textContent = 'Where it went';
+  $('listTitle').textContent = 'Expenses';
   const groups = {};
   items.forEach(e => {
     const g = groups[e.category] ||= {total:0, subs:{}};
@@ -368,12 +413,12 @@ function render() {
   const pct = v => (v/total*100).toFixed(1) + '%';
   $('cats').innerHTML = sorted.length ? `<div class="donut" role="img" aria-label="Share of spending by category" style="background:conic-gradient(${slices})"><span>${short(total)}</span></div>` + sorted.map(([c,g],i) =>
     `<div class="cat"><div><span><b class="dot" style="background:${COLORS[i%COLORS.length]}"></b>${icon(c)} ${esc(c)} · ${pct(g.total)}</span><strong>${money(g.total)}</strong></div>${Object.entries(g.subs).map(([n,v]) => `<div class="sub"><span>${esc(n)} · ${pct(v)}</span><span>${money(v)}</span></div>`).join('')}</div>`
-  ).join('') : '<div class="empty">Your spending by category shows here.</div>';
+  ).join('') : '<div class="empty">Nothing to show yet.</div>';
 
   $('list').innerHTML = items.map(e => {
     const path = e.sub ? `${e.category} › ${e.sub}` : e.category;
-    return `<button class="row" data-id="${esc(e.id)}"><span class="emoji">${icon(e.category)}</span><span>${esc(e.note || e.sub || e.category)}<small>${fmt(parse(e.date),{day:'numeric',month:'short'})}, ${esc(path)}</small></span><strong>${money(e.amount)}</strong></button>`;
-  }).join('') || '<div class="empty">No matching expenses.</div>';
+    return `<button class="row" data-id="${esc(e.id)}"><span class="emoji">${icon(e.category)}</span><span>${esc(e.note || e.sub || e.category)}<small>${day(e.date)}, ${esc(path)}</small></span><strong>${money(e.amount)}</strong></button>`;
+  }).join('') || '<div class="empty">No expenses to show.</div>';
 }
 
 const exists = (name, parent) => (parent ? subsOf(parent) : tops()).some(n => n.toLowerCase() === name.toLowerCase());
@@ -451,8 +496,13 @@ function download(name, text, type) {
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }
 
-$('prev').onclick = () => { anchor = move(anchor,-1); render(); };
-$('next').onclick = () => { anchor = move(anchor,1); render(); };
+const step = n => {
+  if (pageNow() === 'home') homeMonth = new Date(homeMonth.getFullYear(), homeMonth.getMonth()+n, 1);
+  else anchor = move(anchor,n);
+  render();
+};
+$('prev').onclick = () => step(-1);
+$('next').onclick = () => step(1);
 $('seg').onclick = ev => {
   const p = ev.target.closest('button')?.dataset.p;
   if (!p) return;
@@ -463,7 +513,7 @@ $('seg').onclick = ev => {
 };
 $('chart').onclick = ev => {
   const d = ev.target.closest('button')?.dataset.d;
-  if (d) { anchor = parse(d); render(); $('breakdown').scrollIntoView({behavior:'smooth'}); }
+  if (d) { anchor = parse(d); location.hash = 'period'; }
 };
 $('category').onchange = () => subOptions('');
 $('sub').onchange = () => {
@@ -512,7 +562,8 @@ $('form').onsubmit = ev => {
   };
   if (!valid(e)) return;
   data.expenses = data.expenses.filter(x => x.id !== e.id).concat(e);
-  if (period !== 'custom') anchor = start(parse(e.date));
+  if (period !== 'custom' && pageNow() !== 'period') anchor = start(parse(e.date));
+  homeMonth = new Date(parse(e.date).getFullYear(), parse(e.date).getMonth(), 1);
   $('dialog').close();
   save();
 };
@@ -585,24 +636,29 @@ document.addEventListener('click', ev => {
   if (!ev.target.closest('#profile') && (!ev.target.closest('#menu') || ev.target.closest('#menu button'))) toggleMenu(false);
 });
 document.addEventListener('keydown', ev => { if (ev.key === 'Escape') toggleMenu(false); });
-$('find').onclick = () => {
-  $('filters').hidden = !$('filters').hidden;
-  $('find').setAttribute('aria-expanded', !$('filters').hidden);
-};
+window.addEventListener('hashchange', () => {
+  document.querySelectorAll('dialog').forEach(d => d.close());
+  render();
+  scrollTo(0,0);
+});
+$('back').onclick = () => { if (pageNow() === 'results') location.hash = 'search'; else history.back(); };
+$('viewMonth').onclick = () => { period = 'month'; anchor = homeMonth; location.hash = 'period'; };
 $('fCat').onchange = filterOptions;
 $('filters').onsubmit = ev => {
   ev.preventDefault();
-  Object.assign(f, {cat:$('fCat').value, sub:$('fSub').value, text:$('fText').value.trim()});
-  render();
+  const sfrom = $('sFrom').value, sto = $('sTo').value;
+  if (sfrom && sto && sfrom > sto) return alert('The From date must be on or before the To date.');
+  Object.assign(f, {cat:$('fCat').value, sub:$('fSub').value, text:$('fText').value.trim(), sfrom, sto});
+  location.hash = 'results';
 };
 $('range').onsubmit = ev => {
   ev.preventDefault();
   const from = $('from').value, to = $('to').value;
   if (from > to) return alert('The From date must be on or before the To date.');
   Object.assign(f, {from, to});
-  render();
+  location.hash = 'period';
 };
-const clearFilters = () => { f.cat = f.sub = f.text = $('fCat').value = $('fSub').value = $('fText').value = ''; };
+const clearFilters = () => { f.cat = f.sub = f.text = f.sfrom = f.sto = $('fCat').value = $('fSub').value = $('fText').value = $('sFrom').value = $('sTo').value = ''; };
 $('clear').onclick = () => { clearFilters(); render(); };
 $('clearRange').onclick = () => { f.from = f.to = $('from').value = $('to').value = ''; render(); };
 $('signout').onclick = async () => { await queue; await db.auth.signOut({scope:'local'}); enter(null); };
