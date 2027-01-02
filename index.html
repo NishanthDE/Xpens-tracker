@@ -74,6 +74,9 @@ main{padding-bottom:calc(170px + env(safe-area-inset-bottom))!important}
 .stats{display:flex;gap:12px;margin-top:16px}
 .stats div{flex:1;background:var(--card);border-radius:18px;padding:14px;color:var(--muted)}
 .stats strong{display:block;color:var(--text);font-size:22px;overflow-wrap:anywhere}
+details>summary,.none{display:flex;justify-content:space-between;gap:8px;padding:14px 0;border-bottom:1px solid var(--line);cursor:pointer}
+details>:not(summary){margin-left:14px}
+.none{color:var(--muted);cursor:default}
 #login{max-width:420px;margin:auto;padding:18vh 20px}
 #login #submit{width:100%;padding:14px;border-radius:12px;background:var(--hero);color:#fff;font-weight:600}
 [hidden]{display:none!important}
@@ -128,11 +131,6 @@ main{padding-bottom:calc(170px + env(safe-area-inset-bottom))!important}
   <div class="actions"><button type="button" id="clear">Clear</button><button class="save">Enter</button></div>
 </form>
 <div class="seg" id="seg"></div>
-<form class="box" id="range" hidden>
-  <label>From<input type="date" id="from" required></label>
-  <label>To<input type="date" id="to" required></label>
-  <div class="actions"><button type="button" id="clearRange">Clear</button><button class="save">Enter</button></div>
-</form>
 <div class="box" id="chart"></div>
 <div class="seg" id="tabs" hidden><button data-t="cats">Categories</button><button data-t="list">Expenses</button></div>
 <h2 id="breakdown" hidden>Where it went</h2>
@@ -300,7 +298,7 @@ async function enter(session) {
 }
 
 const STEP = {month:1, quarter:3, half:6, year:12};
-const NAMES = {week:'Weekly', month:'Monthly', quarter:'Quarterly', half:'Half-yearly', year:'Yearly', custom:'Custom'};
+const NAMES = {week:'Weekly', month:'Monthly', quarter:'Quarterly', half:'Half-yearly', year:'Yearly'};
 const parse = s => new Date(s+'T00:00');
 const iso = d => `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
 const start = d => period === 'week'
@@ -345,6 +343,7 @@ function label(d, brief) {
 }
 
 let tab = 'cats';
+const opened = new Set();
 let homeMonth = new Date(new Date().getFullYear(), new Date().getMonth(), 1);
 const pageNow = () => ['reports','search','results'].includes(location.hash.slice(1)) ? location.hash.slice(1) : 'home';
 
@@ -353,15 +352,11 @@ function render() {
   if (f.cat && !tops().includes(f.cat)) f.cat = f.sub = '';
   if (f.sub && !subsOf(f.cat).includes(f.sub)) f.sub = '';
   const page = pageNow(), home = page === 'home', reports = page === 'reports', search = page === 'search', results = page === 'results';
-  const custom = reports && period === 'custom';
   let items = [], title = '';
   if (home) {
     const m = iso(homeMonth).slice(0,7);
     items = data.expenses.filter(e => e.date.startsWith(m));
     title = fmt(homeMonth,{month:'long',year:'numeric'});
-  } else if (custom) {
-    items = data.expenses.filter(e => e.date >= f.from && e.date <= f.to);
-    title = f.from && f.to ? `${day(f.from)} – ${day(f.to)}` : 'Choose dates';
   } else if (reports) {
     items = inRange(anchor);
     title = label(anchor);
@@ -374,7 +369,6 @@ function render() {
   const picked = [f.cat, f.sub, f.text && `“${f.text}”`].filter(Boolean).join(' › ') || 'All expenses';
 
   document.querySelector('.month').hidden = !(home || reports);
-  $('prev').hidden = $('next').hidden = custom;
   $('monthName').textContent = title;
   $('total').hidden = $('budgetText').hidden = search;
   $('total').textContent = money(total);
@@ -390,8 +384,7 @@ function render() {
   $('back').hidden = !results;
   $('filters').hidden = !search;
   $('seg').hidden = !reports;
-  $('range').hidden = !custom;
-  $('chart').hidden = !reports || custom;
+  $('chart').hidden = !reports;
   $('tabs').hidden = !(reports || results);
   $('cats').hidden = !(reports || results) || tab !== 'cats';
   $('dash').hidden = !home;
@@ -401,7 +394,7 @@ function render() {
   document.querySelectorAll('nav a').forEach(a => a.classList.toggle('on', a.hash === '#' + (results ? 'search' : page)));
 
   $('seg').innerHTML = Object.entries(NAMES).map(([k,v]) => `<button data-p="${k}" class="${k === period ? 'on' : ''}" aria-pressed="${k === period}">${v}</button>`).join('');
-  const bars = !reports || custom ? [] : [-5,-4,-3,-2,-1,0].map(n => { const d = move(anchor,n); return {d, v:sum(inRange(d))}; });
+  const bars = !reports ? [] : [-5,-4,-3,-2,-1,0].map(n => { const d = move(anchor,n); return {d, v:sum(inRange(d))}; });
   const max = Math.max(...bars.map(x => x.v), 1);
   $('chart').innerHTML = bars.map(x => `<button data-d="${iso(x.d)}" class="${+x.d === +anchor ? 'on' : ''}" aria-label="${label(x.d)}: ${money(x.v)}">${short(x.v)}<div class="col"><i style="height:${x.v/max*100}%"></i></div>${label(x.d,true)}</button>`).join('');
 
@@ -417,7 +410,7 @@ function render() {
   const slices = sorted.map(([,g],i) => { const from = at; at += g.total/total*100; return `${COLORS[i%COLORS.length]} ${from}% ${at}%`; });
   const pct = v => (v/total*100).toFixed(1) + '%';
   $('cats').innerHTML = sorted.length ? `<div class="donut" role="img" aria-label="Share of spending by category" style="background:conic-gradient(${slices})"><span>${short(total)}</span></div>` + sorted.map(([c,g],i) =>
-    `<div class="cat"><div><span><b class="dot" style="background:${COLORS[i%COLORS.length]}"></b>${icon(c)} ${esc(c)} · ${pct(g.total)}</span><strong>${money(g.total)}</strong></div>${(Object.keys(g.subs).length && g.direct ? [...Object.entries(g.subs), ['No subcategory', g.direct]] : Object.entries(g.subs)).map(([n,v]) => `<div class="sub"><span>${esc(n)} · ${pct(v)}</span><span>${money(v)}</span></div>`).join('')}</div>`
+    `<div class="cat"><div><span><b class="dot" style="background:${COLORS[i%COLORS.length]}"></b>${icon(c)} ${esc(c)} · ${pct(g.total)}</span><strong>${money(g.total)}</strong></div>${(Object.keys(g.subs).length && g.direct ? [...Object.entries(g.subs), [c, g.direct]] : Object.entries(g.subs)).map(([n,v]) => `<div class="sub"><span>${esc(n)} · ${pct(v)}</span><span>${money(v)}</span></div>`).join('')}</div>`
   ).join('') : '<div class="empty">Nothing to show yet.</div>';
 
   if (home) {
@@ -428,10 +421,31 @@ function render() {
     ).join('') || '<div class="empty">No expenses this month. Tap + to add one.</div>') + '</div>';
   }
 
-  $('list').innerHTML = items.map(e => {
+  const row = e => {
     const path = e.sub ? `${e.category} › ${e.sub}` : e.category;
     return `<button class="row" data-id="${esc(e.id)}"><span class="emoji">${icon(e.category)}</span><span>${esc(e.note || e.sub || e.category)}<small>${day(e.date)}, ${esc(path)}</small></span><strong>${money(e.amount)}</strong></button>`;
-  }).join('') || '<div class="empty">No expenses to show.</div>';
+  };
+  const folders = (list, from, to, level) => {
+    let html = '', n = 1;
+    for (let d = from; d < to; n++) {
+      const y = d.getFullYear(), m = d.getMonth(), n1 = d.getDate();
+      let end = level === 'month' ? new Date(y,m+1,1) : new Date(y,m,n1 + (level === 'week' ? 7 - (d.getDay()+6)%7 : 1));
+      if (end > to) end = to;
+      const a = iso(d), z = iso(end), sel = list.filter(e => e.date >= a && e.date < z);
+      const name = level === 'month' ? fmt(d,{month:'long',year:'numeric'})
+        : level === 'week' ? `Week ${n} · ${n1}–${fmt(new Date(end.getFullYear(),end.getMonth(),end.getDate()-1),{day:'numeric',month:'short'})}`
+        : fmt(d,{weekday:'short',day:'numeric',month:'short'});
+      const head = `📁 ${name}<strong>${money(sum(sel))}</strong>`, k = level + a;
+      html += sel.length
+        ? `<details data-k="${k}"${opened.has(k) ? ' open' : ''}><summary>${head}</summary>${level === 'day' ? sel.map(row).join('') : folders(sel, d, end, level === 'month' ? 'week' : 'day')}</details>`
+        : `<div class="none">${head}</div>`;
+      d = end;
+    }
+    return html;
+  };
+  $('list').innerHTML = reports
+    ? folders(items, anchor, move(anchor,1), period === 'week' ? 'day' : period === 'month' ? 'week' : 'month')
+    : items.map(row).join('') || '<div class="empty">No expenses to show.</div>';
 }
 
 const exists = (name, parent) => (parent ? subsOf(parent) : tops()).some(n => n.toLowerCase() === name.toLowerCase());
@@ -520,8 +534,7 @@ $('seg').onclick = ev => {
   const p = ev.target.closest('button')?.dataset.p;
   if (!p) return;
   period = p;
-  if (p !== 'custom') anchor = start(new Date());
-  else if (!f.from) { f.to = $('to').value = today(); f.from = $('from').value = today().slice(0,8) + '01'; }
+  anchor = start(new Date());
   render();
 };
 $('chart').onclick = ev => {
@@ -575,7 +588,7 @@ $('form').onsubmit = ev => {
   };
   if (!valid(e)) return;
   data.expenses = data.expenses.filter(x => x.id !== e.id).concat(e);
-  if (period !== 'custom') anchor = start(parse(e.date));
+  anchor = start(parse(e.date));
   homeMonth = new Date(parse(e.date).getFullYear(), parse(e.date).getMonth(), 1);
   $('dialog').close();
   save();
@@ -655,6 +668,10 @@ window.addEventListener('hashchange', () => {
   scrollTo(0,0);
 });
 $('back').onclick = () => { location.hash = 'search'; };
+$('list').addEventListener('toggle', ev => {
+  const k = ev.target.dataset.k;
+  if (k) ev.target.open ? opened.add(k) : opened.delete(k);
+}, true);
 $('tabs').onclick = ev => {
   const t = ev.target.closest('button')?.dataset.t;
   if (t) { tab = t; render(); }
@@ -667,16 +684,8 @@ $('filters').onsubmit = ev => {
   Object.assign(f, {cat:$('fCat').value, sub:$('fSub').value, text:$('fText').value.trim(), sfrom, sto});
   location.hash = 'results';
 };
-$('range').onsubmit = ev => {
-  ev.preventDefault();
-  const from = $('from').value, to = $('to').value;
-  if (from > to) return alert('The From date must be on or before the To date.');
-  Object.assign(f, {from, to});
-  render();
-};
 const clearFilters = () => { f.cat = f.sub = f.text = f.sfrom = f.sto = $('fCat').value = $('fSub').value = $('fText').value = $('sFrom').value = $('sTo').value = ''; };
 $('clear').onclick = () => { clearFilters(); render(); };
-$('clearRange').onclick = () => { f.from = f.to = $('from').value = $('to').value = ''; render(); };
 $('signout').onclick = async () => { await queue; await db.auth.signOut({scope:'local'}); enter(null); };
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'visible' && user && !document.querySelector('dialog[open]'))
