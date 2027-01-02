@@ -64,6 +64,8 @@ input,select{display:block;width:100%;margin-top:4px;padding:12px;border:1px sol
 .donut span{width:110px;height:110px;border-radius:50%;background:var(--card);display:grid;place-items:center;font-weight:800}
 .dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px}
 #filters,#range{padding-top:12px;padding-bottom:14px;margin-top:12px}
+#mine button{padding:8px;text-decoration:underline;font-size:14px}
+#mine .remove{color:var(--danger)}
 #login{max-width:420px;margin:auto;padding:18vh 20px}
 #login #submit{width:100%;padding:14px;border-radius:12px;background:var(--hero);color:#fff;font-weight:600}
 [hidden]{display:none!important}
@@ -144,7 +146,7 @@ input,select{display:block;width:100%;margin-top:4px;padding:12px;border:1px sol
 </dialog>
 
 <dialog id="catDialog">
-<h2>Your categories</h2>
+<h2>Categories</h2>
 <div id="mine"></div>
 <form id="catForm">
   <label>New category name<input id="catName" maxlength="30" required></label>
@@ -189,6 +191,7 @@ function merge(d) {
   const byId = new Map(data.expenses.concat(d.expenses).map(e => [e.id, e]));
   const byCat = new Map(data.cats.concat(d.cats).map(c => [c.parent+'\n'+c.name, c]));
   data = {expenses:[...byId.values()], cats:[...byCat.values()], budget: data.budget || Number(d.budget) || 0};
+  data.expenses.forEach(e => { if (!tops().includes(e.category)) data.cats.push({name:e.category, parent:''}); });
 }
 
 let db, user = null, synced, queue = Promise.resolve();
@@ -239,7 +242,10 @@ async function pull() {
     budget: Number(set[0]?.budget || 0)
   };
   synced = rows();
-  render();
+  if (data.cats.some(c => c.parent === '_meta')) return render();
+  Object.keys(CATS).filter(n => n !== 'Other' && !tops().includes(n)).forEach(n => data.cats.push({name:n, parent:''}));
+  data.cats.push({name:'seeded', parent:'_meta'});
+  save();
 }
 
 function save() {
@@ -292,7 +298,7 @@ let period = 'month', anchor = start(new Date());
 const icon = n => Object.hasOwn(CATS,n) ? CATS[n] : '🏷️';
 const subsOf = p => data.cats.filter(c => c.parent === p).map(c => c.name);
 const COLORS = ['#4c63d2','#f2a900','#1f8a5b','#d1495b','#8e5bd9','#1aa3b8','#e8763a','#7a8a3a','#b0568c','#6b7394'];
-const tops = () => Object.keys(CATS).concat(data.cats.filter(c => !c.parent).map(c => c.name));
+const tops = () => data.cats.filter(c => !c.parent && c.name !== 'Other').map(c => c.name).concat('Other');
 const f = {cat:'', sub:'', text:'', from:'', to:''};
 const shown = e => (!f.cat || e.category === f.cat) && (!f.sub || e.sub === f.sub) && `${e.note} ${e.sub}`.toLowerCase().includes(f.text.toLowerCase());
 const inRange = d => { const a = iso(d), b = iso(move(d,1)); return data.expenses.filter(e => e.date >= a && e.date < b && shown(e)); };
@@ -385,7 +391,27 @@ function options(selected) {
 
 function renderCats() {
   $('catParent').innerHTML = opt('','None (main category)') + tops().map(n => opt(n,n)).join('');
-  $('mine').innerHTML = data.cats.map(c => `<div class="row"><span>${c.parent ? '↳' : '🏷️'}</span><span>${esc(c.name)}<small>${c.parent ? 'Under ' + esc(c.parent) : 'Main category'}</small></span><button data-name="${esc(c.name)}" data-parent="${esc(c.parent)}">Remove</button></div>`).join('') || '<p class="empty">No custom categories yet.</p>';
+  const row = (name, parent) => `<div class="row"><span>${parent ? '↳' : icon(name)}</span><span>${esc(name)}</span>${!parent && name === 'Other' ? '' : ['rename','remove'].map(a => `<button class="${a}" data-act="${a}" data-name="${esc(name)}" data-parent="${esc(parent)}">${a === 'rename' ? 'Rename' : 'Remove'}</button>`).join('')}</div>`;
+  $('mine').innerHTML = tops().map(t => row(t,'') + subsOf(t).map(n => row(n,t)).join('')).join('');
+}
+
+function renameCat(name, parent) {
+  const next = (prompt(`New name for ${name}`, name) || '').trim().slice(0,30);
+  if (!next || next === name) return;
+  if (next.toLowerCase() !== name.toLowerCase() && exists(next, parent)) return alert('That name already exists.');
+  data.cats.forEach(c => {
+    if (c.name === name && c.parent === parent) c.name = next;
+    else if (!parent && c.parent === name) c.parent = next;
+  });
+  data.expenses.forEach(e => {
+    if (parent) { if (e.category === parent && e.sub === name) e.sub = next; }
+    else if (e.category === name) e.category = next;
+  });
+  clearFilters();
+  options(parent || next);
+  subOptions(parent ? next : '');
+  renderCats();
+  save();
 }
 
 function openCats() { $('catForm').reset(); renderCats(); $('catDialog').showModal(); }
@@ -399,7 +425,7 @@ function removeCat(name, parent) {
     if (parent) { if (e.category === parent && e.sub === name) e.sub = ''; }
     else if (e.category === name) { e.category = e.sub || 'Other'; e.sub = ''; }
   });
-  options('Food');
+  options(tops()[0]);
   subOptions('');
   renderCats();
   save();
@@ -409,7 +435,7 @@ function openForm(e) {
   editing = e ? e.id : null;
   $('form').reset();
   $('amount').value = e ? e.amount : '';
-  options(e ? e.category : 'Food');
+  options(e ? e.category : tops()[0]);
   subOptions(e ? e.sub : '');
   $('date').value = e ? e.date : today();
   $('note').value = e ? e.note : '';
@@ -453,7 +479,7 @@ $('manage').onclick = $('newCat').onclick = openCats;
 $('catClose').onclick = () => $('catDialog').close();
 $('mine').onclick = ev => {
   const b = ev.target.closest('button');
-  if (b) removeCat(b.dataset.name, b.dataset.parent);
+  if (b) (b.dataset.act === 'rename' ? renameCat : removeCat)(b.dataset.name, b.dataset.parent);
 };
 $('catForm').onsubmit = ev => {
   ev.preventDefault();
