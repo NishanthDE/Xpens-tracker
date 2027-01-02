@@ -407,16 +407,17 @@ function render() {
 
   const groups = {};
   items.forEach(e => {
-    const g = groups[e.category] ||= {total:0, subs:{}};
+    const g = groups[e.category] ||= {total:0, direct:0, subs:{}};
     g.total += e.amount;
     if (e.sub) g.subs[e.sub] = (g.subs[e.sub] || 0) + e.amount;
+    else g.direct += e.amount;
   });
   const sorted = Object.entries(groups).sort((a,b) => b[1].total-a[1].total);
   let at = 0;
   const slices = sorted.map(([,g],i) => { const from = at; at += g.total/total*100; return `${COLORS[i%COLORS.length]} ${from}% ${at}%`; });
   const pct = v => (v/total*100).toFixed(1) + '%';
   $('cats').innerHTML = sorted.length ? `<div class="donut" role="img" aria-label="Share of spending by category" style="background:conic-gradient(${slices})"><span>${short(total)}</span></div>` + sorted.map(([c,g],i) =>
-    `<div class="cat"><div><span><b class="dot" style="background:${COLORS[i%COLORS.length]}"></b>${icon(c)} ${esc(c)} · ${pct(g.total)}</span><strong>${money(g.total)}</strong></div>${Object.entries(g.subs).map(([n,v]) => `<div class="sub"><span>${esc(n)} · ${pct(v)}</span><span>${money(v)}</span></div>`).join('')}</div>`
+    `<div class="cat"><div><span><b class="dot" style="background:${COLORS[i%COLORS.length]}"></b>${icon(c)} ${esc(c)} · ${pct(g.total)}</span><strong>${money(g.total)}</strong></div>${(Object.keys(g.subs).length && g.direct ? [...Object.entries(g.subs), ['No subcategory', g.direct]] : Object.entries(g.subs)).map(([n,v]) => `<div class="sub"><span>${esc(n)} · ${pct(v)}</span><span>${money(v)}</span></div>`).join('')}</div>`
   ).join('') : '<div class="empty">Nothing to show yet.</div>';
 
   if (home) {
