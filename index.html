@@ -85,23 +85,42 @@ details>:not(summary){margin-left:14px}
 #avatars span{display:block;text-align:center;font-size:30px;border:2px solid var(--line);border-radius:50%;padding:4px 0}
 #avatars input:checked+span{border-color:var(--accent);background:var(--bg)}
 #avatars input:focus-visible+span{outline:3px solid var(--accent)}
-#login{max-width:420px;margin:auto;padding:18vh 20px}
+#login{min-height:100vh;min-height:100dvh;display:flex;flex-direction:column;justify-content:center;align-items:center;padding:24px 16px;background:linear-gradient(160deg,#25347a,#4c63d2 55%,#8e5bd9)}
+.brand{text-align:center;color:#fff;margin-bottom:20px}
+.brand h1{margin:12px 0 0;font-size:32px}
+.brand p{margin:4px 0 12px}
+.logo{width:76px;height:76px;margin:auto;border-radius:24px;background:#ffc233;color:#18213f;display:grid;place-items:center;font-size:44px;font-weight:800;box-shadow:0 10px 24px #0004;transform:rotate(-8deg)}
+.chips{display:flex;justify-content:center;gap:10px}
+.chips span{width:40px;height:40px;border-radius:50%;background:#ffffff26;display:grid;place-items:center;font-size:20px}
+.card{width:100%;max-width:400px;background:var(--card);border-radius:24px;padding:8px 20px;box-shadow:0 20px 48px #0005}
+#msg:empty{display:none}
+.links{display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px;margin-top:16px}
+.links .link2{padding:6px 0;font-size:14px}
 #login #submit{width:100%;padding:14px;border-radius:12px;background:var(--hero);color:#fff;font-weight:600}
 [hidden]{display:none!important}
 </style>
 </head>
 <body>
 <section id="login">
-  <h1>Xpens tracker</h1>
+  <div class="brand">
+    <div class="logo" aria-hidden="true">₹</div>
+    <h1>Xpens tracker</h1>
+    <p>Know where your money goes 💰</p>
+    <div class="chips" aria-hidden="true"><span>🍛</span><span>🛺</span><span>🛒</span><span>🏠</span><span>🎬</span></div>
+  </div>
+  <div class="card">
   <p id="msg" role="status">Loading…</p>
   <form id="loginForm" hidden>
     <label><span id="idLabel">Email or username</span><input id="email" autocomplete="username" autocapitalize="none" required></label>
     <label>Password<input id="password" type="password" autocomplete="current-password" required></label>
     <label id="confirmRow" hidden>Confirm password<input id="confirm" type="password" autocomplete="new-password"></label>
     <button id="submit">Sign in</button>
-    <p><button type="button" id="forgot" class="link2">Forgot password?</button></p>
-    <p><button type="button" id="toggle" class="link2">New here? Create an account</button></p>
+    <div class="links">
+      <button type="button" id="forgot" class="link2">Forgot password?</button>
+      <button type="button" id="toggle" class="link2">Create new account</button>
+    </div>
   </form>
+  </div>
 </section>
 <main hidden>
 <header>
@@ -712,7 +731,7 @@ function setMode(up) {
   $('password').minLength = up ? 8 : 0;
   $('password').autocomplete = up ? 'new-password' : 'current-password';
   $('submit').textContent = up ? 'Create account' : 'Sign in';
-  $('toggle').textContent = up ? 'Have an account? Sign in' : 'New here? Create an account';
+  $('toggle').textContent = up ? 'Already have an account? Sign in' : 'Create new account';
   $('msg').textContent = '';
 }
 $('toggle').onclick = () => setMode(!signingUp);
