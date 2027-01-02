@@ -85,13 +85,19 @@ details>:not(summary){margin-left:14px}
 #avatars span{display:block;text-align:center;font-size:30px;border:2px solid var(--line);border-radius:50%;padding:4px 0}
 #avatars input:checked+span{border-color:var(--accent);background:var(--bg)}
 #avatars input:focus-visible+span{outline:3px solid var(--accent)}
+.photo{display:block;width:96px;height:96px;border-radius:50%;object-fit:cover;margin:0 auto 16px}
+#profile img{display:block;width:100%;height:100%;border-radius:50%;object-fit:cover}
+#profile{padding:0;overflow:hidden}
+#profile{width:68px;height:68px;flex:none;font-size:36px;border:2px solid #fff}
+.tools{top:76px!important}
 #login{min-height:100vh;min-height:100dvh;display:flex;flex-direction:column;justify-content:center;align-items:center;padding:24px 16px;background:linear-gradient(160deg,#25347a,#4c63d2 55%,#8e5bd9)}
 .brand{text-align:center;color:#fff;margin-bottom:20px}
 .brand h1{margin:12px 0 0;font-size:32px}
 .brand p{margin:4px 0 12px}
 .logo{width:76px;height:76px;margin:auto;border-radius:24px;background:#ffc233;color:#18213f;display:grid;place-items:center;font-size:44px;font-weight:800;box-shadow:0 10px 24px #0004;transform:rotate(-8deg)}
 .chips{display:flex;justify-content:center;gap:10px}
-.chips span{width:40px;height:40px;border-radius:50%;background:#ffffff26;display:grid;place-items:center;font-size:20px}
+.chips span{width:50px;height:50px;border-radius:50%;background:#fff;display:grid;place-items:center;box-shadow:0 6px 14px #0004}
+.tools #signout{color:var(--danger)}
 .card{width:100%;max-width:400px;background:var(--card);border-radius:24px;padding:8px 20px;box-shadow:0 20px 48px #0005}
 #msg:empty{display:none}
 .links{display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px;margin-top:16px}
@@ -106,7 +112,7 @@ details>:not(summary){margin-left:14px}
     <div class="logo" aria-hidden="true">₹</div>
     <h1>Xpens tracker</h1>
     <p>Know where your money goes 💰</p>
-    <div class="chips" aria-hidden="true"><span>🍛</span><span>🛺</span><span>🛒</span><span>🏠</span><span>🎬</span></div>
+    <div class="chips" aria-hidden="true"><span><svg viewBox="0 0 48 48" width="34" height="34"><path d="M17 6q-4 5 0 9M26 5q-4 5 0 10M35 7q-4 4 0 8" fill="none" stroke="#b8bfd6" stroke-width="2" stroke-linecap="round"/><path d="M8 26q3-11 16-11t16 11z" fill="#fff4d6" stroke="#e3c98a"/><path d="M5 25h38q-2 16-19 18Q7 41 5 25z" fill="#d1495b"/><path d="M9 29q3 9 10 11" fill="none" stroke="#f08a96" stroke-width="3" stroke-linecap="round"/><rect x="4" y="23" width="40" height="5" rx="2.5" fill="#a92f43"/></svg></span><span><svg viewBox="0 0 48 48" width="34" height="34"><path d="M7 35V20q1-12 17-12 12 0 15 13l5 7v7z" fill="#f7b500"/><path d="M7 20q1-12 17-12 12 0 15 12z" fill="#26343d"/><path d="M12 22h10v8H12zM26 22h10l4 7H26z" fill="#a9d8f0"/><path d="M7 33h37v4H7z" fill="#1f8a5b"/><g fill="#222" stroke="#c9ced8" stroke-width="3"><circle cx="15" cy="37" r="5"/><circle cx="36" cy="37" r="5"/></g></svg></span><span><svg viewBox="0 0 48 48" width="34" height="34"><circle cx="18" cy="15" r="7" fill="#e4572e"/><path d="M27 19q0-14 12-14 0 13-12 14z" fill="#43a047"/><path d="M9 18h30l-3 25H12z" fill="#c8965a"/><path d="M30 18h9l-3 25h-7z" fill="#a9763f"/><path d="M17 24q0 8 7 8t7-8" fill="none" stroke="#6d4722" stroke-width="2.5" stroke-linecap="round"/></svg></span><span><svg viewBox="0 0 48 48" width="34" height="34"><path d="M10 22h28v21H10z" fill="#f3dfc1"/><path d="M29 22h9v21h-9z" fill="#dcc39d"/><path d="M4 24L24 6l20 18-3 3-17-15L7 27z" fill="#b23a2e"/><path d="M20 30h9v13h-9z" fill="#7a4a24"/><path d="M13 28h5v6h-5zM32 28h4v6h-4z" fill="#5fb3e0"/></svg></span><span><svg viewBox="0 0 48 48" width="34" height="34"><path d="M7 20h34v22H7z" fill="#2b2f3a"/><path d="M6 12l34-7 2 9-34 7z" fill="#3d4352"/><path d="M12 11l8 7 5-1-8-7zM26 8l8 7 5-1-8-7zM12 20l-5 7h6l5-7zM26 20l-5 7h6l5-7z" fill="#fff"/><path d="M12 33h24M12 38h16" stroke="#8c93a8" stroke-width="2"/></svg></span></div>
   </div>
   <div class="card">
   <p id="msg" role="status">Loading…</p>
@@ -190,6 +196,8 @@ details>:not(summary){margin-left:14px}
   <h2 id="meTitle">My profile</h2><p id="meMsg" role="status"></p>
   <label>Username<input id="myName" required pattern="[A-Za-z0-9_.]{3,20}" title="3 to 20 letters, numbers, dots or underscores" autocapitalize="none"></label>
   <div id="avatars"></div>
+  <label>Or use your own photo<input id="photoFile" type="file" accept="image/*"></label>
+  <img id="preview" class="photo" alt="Your chosen photo" hidden>
   <div class="actions"><button type="button" id="meClose">Cancel</button><button class="save">Save</button></div>
 </form></dialog>
 <dialog id="pwDialog"><form id="pwForm">
@@ -418,7 +426,10 @@ function render() {
   $('monthName').textContent = title;
   $('total').hidden = $('budgetText').hidden = search;
   $('total').textContent = money(total);
-  $('profile').textContent = data.profile.avatar;
+  if (isPhoto(data.profile.avatar)) {
+    const img = new Image(); img.src = data.profile.avatar; img.alt = '';
+    $('profile').replaceChildren(img);
+  } else $('profile').textContent = data.profile.avatar;
   $('hello').textContent = data.profile.name ? `Hi, ${data.profile.name}` : 'Xpens tracker';
   const b = data.budgets[iso(home ? homeMonth : anchor).slice(0,7)] || 0, monthly = home || (reports && period === 'month');
   $('budgetBar').hidden = !b || !monthly;
@@ -657,6 +668,29 @@ $('setBudget').onclick = () => {
   save();
 };
 const AVATARS = ['👨','👨‍💼','👨‍🎓','👨‍🍳','👴','👩','👩‍💼','👩‍🎓','👩‍🍳','👵'];
+const isPhoto = a => /^data:image\/jpeg;base64,[A-Za-z0-9+\/=]+$/.test(a);
+let photo = '';
+function showPhoto(src) {
+  photo = src;
+  $('preview').hidden = !src;
+  if (src) $('preview').src = src;
+}
+$('photoFile').onchange = () => {
+  const file = $('photoFile').files[0];
+  if (!file) return;
+  const img = new Image(), url = URL.createObjectURL(file);
+  img.onload = () => {
+    const c = document.createElement('canvas'), side = Math.min(img.width, img.height);
+    c.width = c.height = 160;
+    c.getContext('2d').drawImage(img, (img.width-side)/2, (img.height-side)/2, side, side, 0, 0, 160, 160);
+    URL.revokeObjectURL(url);
+    showPhoto(c.toDataURL('image/jpeg', 0.8));
+    document.querySelectorAll('[name=avatar]').forEach(r => r.checked = false);
+  };
+  img.onerror = () => { URL.revokeObjectURL(url); $('meMsg').textContent = 'That picture could not be opened. Try a JPG or PNG.'; };
+  img.src = url;
+};
+$('avatars').onchange = () => { showPhoto(''); $('photoFile').value = ''; };
 const goodName = n => /^[A-Za-z0-9_.]{3,20}$/.test(n);
 let firstTime = false;
 function openProfile(first) {
@@ -665,7 +699,9 @@ function openProfile(first) {
   $('meMsg').textContent = '';
   $('meClose').hidden = first;
   $('myName').value = data.profile.name;
-  $('avatars').innerHTML = AVATARS.map(a => `<label><input type="radio" name="avatar" value="${a}" required ${a === data.profile.avatar ? 'checked' : ''}><span>${a}</span></label>`).join('');
+  $('avatars').innerHTML = AVATARS.map(a => `<label><input type="radio" name="avatar" value="${a}" ${a === data.profile.avatar ? 'checked' : ''}><span>${a}</span></label>`).join('');
+  $('photoFile').value = '';
+  showPhoto(isPhoto(data.profile.avatar) ? data.profile.avatar : '');
   $('meDialog').showModal();
 }
 $('editProfile').onclick = () => openProfile(false);
@@ -673,7 +709,8 @@ $('meClose').onclick = () => $('meDialog').close();
 $('meDialog').oncancel = ev => { if (firstTime) ev.preventDefault(); };
 $('meForm').onsubmit = async ev => {
   ev.preventDefault();
-  const profile = {name:$('myName').value.trim(), avatar:document.querySelector('[name=avatar]:checked').value};
+  const profile = {name:$('myName').value.trim(), avatar:photo || document.querySelector('[name=avatar]:checked')?.value};
+  if (!profile.avatar) { $('meMsg').textContent = 'Pick an avatar or upload a photo.'; return; }
   const {error} = await db.from('profiles').upsert({user_id:user.id, ...profile});
   if (error) { $('meMsg').textContent = error.code === '23505' ? 'That username is taken.' : error.message; return; }
   data.profile = profile;
