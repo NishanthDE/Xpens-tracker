@@ -611,7 +611,7 @@ $('setBudget').onclick = () => {
 };
 $('csv').onclick = () => {
   const cell = v => { v = String(v); if (/^[=+\-@]/.test(v)) v = "'" + v; return `"${v.replace(/"/g,'""')}"`; };
-  const rows = [['Date','Category','Subcategory','Amount','Note'], ...data.expenses.map(e => [e.date,e.category,e.sub,e.amount,e.note])];
+  const rows = [['Date','Category','Subcategory','Amount','Note'], ...[...data.expenses].sort((a,b) => a.date.localeCompare(b.date)).map(e => [e.date,e.category,e.sub,e.amount,e.note])];
   download('expenses.csv', '\ufeff' + rows.map(r => r.map(cell).join(',')).join('\n'), 'text/csv');
 };
 $('backup').onclick = () => download(`expense-backup-${today()}.json`, JSON.stringify(data), 'application/json');
